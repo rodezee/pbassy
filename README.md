@@ -29,7 +29,7 @@ Since PBassy is a client-side application, you don't need `npm` or `pip` to run 
 
 1.  **Clone the repository:**
     ```bash
-    git clone [https://github.com/rodezee/pbassy.git](https://github.com/rodezee/pbassy.git)
+    git clone https://github.com/rodezee/pbassy.git
     ```
 2.  **Open in Browser:**
     Simply open `index.html` in your favorite browser. 
