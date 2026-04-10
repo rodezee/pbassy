@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>pbassy | Pure Pico</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/@picocss/pico@latest/css/pico.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://unpkg.com/alpine-turnout"></script>
+    <script src="https://unpkg.com/alpinejs" defer></script>
+
+    <style>
+        [x-cloak] { display: none !important; }
+        /* The only custom CSS: making the textarea tall and split-view readable */
+        .editor-area { min-height: 400px; font-family: monospace; }
+        .preview-area { border-top: 1px solid var(--pico-muted-border-color); padding-top: 2rem; margin-top: 2rem; }
+    </style>
+</head>
+<body x-data="pbassy" x-init="checkIncomingShare()" x-cloak>
+
+    <nav class="container">
+        <ul>
+            <li>
+                <hgroup @click="$store.turnout.go('/')" style="cursor:pointer">
+                    <strong style="color: var(--pico-primary)">pbassy</strong>
+                    <small>Knowledge Hub</small>
+                </hgroup>
+            </li>
+        </ul>
+        <ul>
+            <li>
+                <details class="dropdown">
+                    <summary>Vault (<span x-text="notes.length"></span>)</summary>
+                    <ul dir="rtl">
+                        <template x-for="note in notes" :key="note.id">
+                            <li>
+                                <a :href="'/note/' + note.id" x-text="note.title || 'Untitled'"></a>
+                            </li>
+                        </template>
+                        <li><hr></li>
+                        <li><a href="#" @click="addNote()" style="color: var(--pico-primary)">+ New Document</a></li>
+                    </ul>
+                </details>
+            </li>
+        </ul>
+    </nav>
+
+    <main class="container">
+        <section x-route="/">
+            <article>
+                <header>Welcome to the pbassy</header>
+                <p>Your local-first Markdown knowledge base. Everything is stored in your browser.</p>
+                <footer>
+                    <button @click="addNote()">Create Your First Note</button>
+                </footer>
+            </article>
+        </section>
+
+        <section x-route="/note/:id" x-data="{ localContent: '' }" 
+                 x-effect="if(_active) { const n = notes.find(x => x.id == id); localContent = n ? n.content : ''; }">
+            
+            <article>
+                <header>
+                    <div role="group">
+                        <template x-if="notes.find(x => x.id == id)">
+                            <input type="text" 
+                                   :value="notes.find(x => x.id == id)?.title" 
+                                   @input="updateTitle(id, $event.target.value)"
+                                   placeholder="Document Title">
+                        </template>
+                        <button class="outline" @click="shareNote(id)">Share</button>
+                        <button class="outline secondary" @click="deleteNote(id)">Delete</button>
+                    </div>
+                </header>
+
+                <label for="editor">Markdown Source</label>
+                <textarea id="editor" class="editor-area" 
+                          x-model="localContent" 
+                          @input="updateNote(id, localContent)"
+                          placeholder="Write MarkDown Here..."></textarea>
+
+                <div class="preview-area">
+                    <label>Preview</label>
+                    <div x-html="marked.parse(localContent || '')"></div>
+                </div>
+                
+                <footer>
+                    <small>Words: <span x-text="localContent.split(/\s+/).filter(x => x).length"></span></small>
+                </footer>
+            </article>
+        </section>
+    </main>
+
+    <script>
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('pbassy', () => ({
+                notes: JSON.parse(localStorage.getItem('pbassy_vault')) || [],
+                addNote(title = '', content = '') {
+                    const id = Date.now().toString();
+                    const newNote = { id, title: title || 'New Note ' + (this.notes.length + 1), content: content || '' };
+                    this.notes.unshift(newNote);
+                    this.save();
+                    setTimeout(() => Alpine.store('turnout').go('/note/' + id), 50);
+                },
+                updateNote(id, content) {
+                    const note = this.notes.find(n => n.id == id);
+                    if (note) { note.content = content; this.save(); }
+                },
+                updateTitle(id, title) {
+                    const note = this.notes.find(n => n.id == id);
+                    if (note) { note.title = title; this.save(); }
+                },
+                deleteNote(id) {
+                    if (confirm('Delete this document?')) {
+                        this.notes = this.notes.filter(n => n.id != id);
+                        this.save();
+                        Alpine.store('turnout').go('/');
+                    }
+                },
+                shareNote(id) {
+                    const note = this.notes.find(n => n.id == id);
+                    if (!note) return;
+                    const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ t: note.title, c: note.content }))));
+                    navigator.clipboard.writeText(`${window.location.origin}/#share=${payload}`).then(() => alert('Link copied!'));
+                },
+                checkIncomingShare() {
+                    const hash = window.location.hash;
+                    if (hash.startsWith('#share=')) {
+                        try {
+                            const payload = JSON.parse(decodeURIComponent(escape(atob(hash.split('=')[1]))));
+                            if (confirm(`Import "${payload.t}"?`)) {
+                                this.addNote(payload.t, payload.c);
+                                history.replaceState(null, null, window.location.pathname);
+                            }
+                        } catch (e) { console.error(e); }
+                    }
+                },
+                save() { localStorage.setItem('pbassy_vault', JSON.stringify(this.notes)); }
+            }));
+        });
+    </script>
+</body>
+</html>
